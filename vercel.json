@@ -1,0 +1,5 @@
+{
+  "buildCommand": "cd \"Library/Application Support/com.tencent.mac.marvis/MarvisData/User/oAN1i2V-ZUzrExNtYuXmZGr3u27E/workspace/conv_19e98846da3_5059c04bfa1f/output/statuspage\" && npm install && npm run build",
+  "outputDirectory": "Library/Application Support/com.tencent.mac.marvis/MarvisData/User/oAN1i2V-ZUzrExNtYuXmZGr3u27E/workspace/conv_19e98846da3_5059c04bfa1f/output/statuspage/.next",
+  "installCommand": "cd \"Library/Application Support/com.tencent.mac.marvis/MarvisData/User/oAN1i2V-ZUzrExNtYuXmZGr3u27E/workspace/conv_19e98846da3_5059c04bfa1f/output/statuspage\" && npm install"
+}
