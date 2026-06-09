@@ -1,7 +1,6 @@
 import { supabase } from "./supabase";
 import type { StatusPage, ServiceComponent, ComponentStatus } from "./types";
 
-// Supabase returns null for empty nested relations; normalize to []
 function normalizePage(page: any): StatusPage {
   return {
     ...page,
@@ -15,6 +14,8 @@ function normalizeComp(c: any): ServiceComponent {
     id: c.id,
     name: c.name,
     status: c.status,
+    monitorUrl: c.monitor_url || undefined,
+    monitorInterval: c.monitor_interval ?? undefined,
     updatedAt: c.updated_at || c.updatedAt,
   };
 }
@@ -32,22 +33,22 @@ function normalizeInc(i: any): Incident {
   };
 }
 
-export async function getAllPages(): Promise<StatusPage[]> {
+// ---- RLS is enforced by user_id column; public pages still accessible by slug ----
+
+export async function getAllPages(userId?: string): Promise<StatusPage[]> {
   if (!supabase) return [];
-  const { data, error } = await supabase
-    .from("status_pages")
-    .select("*, components(*), incidents(*)")
-    .order("created_at", { ascending: false });
+  let q = supabase.from("status_pages").select("*, components(*), incidents(*)").order("created_at", { ascending: false });
+  if (userId) q = q.eq("user_id", userId);
+  const { data, error } = await q;
   if (error) { console.error(error); return []; }
   return (data || []).map(normalizePage);
 }
 
-export async function getPageById(id: string): Promise<StatusPage | null> {
+export async function getPageById(id: string, userId?: string): Promise<StatusPage | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase
-    .from("status_pages")
-    .select("*, components(*), incidents(*)")
-    .eq("id", id).single();
+  let q = supabase.from("status_pages").select("*, components(*), incidents(*)").eq("id", id);
+  if (userId) q = q.eq("user_id", userId);
+  const { data, error } = await q.single();
   if (error) return null;
   return data ? normalizePage(data) : null;
 }
@@ -62,22 +63,30 @@ export async function getPageBySlug(slug: string): Promise<StatusPage | null> {
   return data ? normalizePage(data) : null;
 }
 
-export async function createPage(name: string, slug: string): Promise<StatusPage | null> {
+export async function createPage(name: string, slug: string, userId: string): Promise<StatusPage | null> {
   if (!supabase) return null;
   const { data, error } = await supabase
     .from("status_pages")
-    .insert({ name, slug })
+    .insert({ name, slug, user_id: userId })
     .select("*, components(*), incidents(*)")
     .single();
   if (error) { console.error(error); return null; }
   return data ? normalizePage(data) : null;
 }
 
-export async function addComponent(pageId: string, name: string): Promise<ServiceComponent | null> {
+export async function addComponent(
+  pageId: string,
+  name: string,
+  monitorUrl?: string,
+  monitorInterval?: number
+): Promise<ServiceComponent | null> {
   if (!supabase) return null;
+  const row: Record<string, unknown> = { page_id: pageId, name, status: "operational" };
+  if (monitorUrl) row.monitor_url = monitorUrl;
+  if (monitorInterval) row.monitor_interval = monitorInterval;
   const { data, error } = await supabase
     .from("components")
-    .insert({ page_id: pageId, name, status: "operational" })
+    .insert(row)
     .select("*").single();
   if (error) { console.error(error); return null; }
   return data ? normalizeComp(data) : null;
@@ -97,7 +106,6 @@ export async function updateComponentStatus(
   const comp = data ? normalizeComp(data) : null;
   if (!comp) return null;
 
-  // Auto-create incident on non-operational status change
   if (nextStatus !== "operational") {
     const severity = nextStatus === "outage" ? "critical" : nextStatus === "degraded" ? "major" : "minor";
     await supabase.from("incidents").insert({

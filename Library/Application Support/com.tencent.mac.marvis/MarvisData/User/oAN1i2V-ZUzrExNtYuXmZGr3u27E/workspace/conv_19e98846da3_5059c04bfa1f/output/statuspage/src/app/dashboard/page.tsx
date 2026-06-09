@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { StatusPage, ServiceComponent, Incident } from "@/lib/types";
 import {
@@ -11,12 +12,22 @@ import {
 
 // ---- Dashboard Page ----
 export default function DashboardPage() {
+  const router = useRouter();
   const [pages, setPages] = useState<StatusPage[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [showNewPage, setShowNewPage] = useState(false);
   const [newName, setNewName] = useState("");
   const [newSlug, setNewSlug] = useState("");
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.user) setUserEmail(d.user.email);
+      });
+  }, []);
 
   function loadData() {
     fetch("/api/pages")
@@ -48,12 +59,12 @@ export default function DashboardPage() {
       });
   }
 
-  function addComponent(name: string) {
+  function addComponent(name: string, monitorUrl?: string) {
     if (!selectedId) return;
     fetch(`/api/pages/${selectedId}/components`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, monitorUrl }),
     })
       .then(async (r) => {
         const data = await r.json();
@@ -101,6 +112,11 @@ export default function DashboardPage() {
       .catch((err) => alert("Toggle failed: " + err.message));
   }
 
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login");
+  }
+
   const statusCycle: ServiceComponent["status"][] = [
     "operational",
     "degraded",
@@ -137,6 +153,17 @@ export default function DashboardPage() {
         >
           + New Page
         </button>
+        {userEmail && (
+          <div className="mt-4 pt-4 border-t border-[var(--border)]">
+            <p className="text-xs text-[var(--muted)] truncate">{userEmail}</p>
+            <button
+              onClick={logout}
+              className="mt-2 text-xs text-[var(--muted)] hover:text-red-400 transition-colors"
+            >
+              Logout
+            </button>
+          </div>
+        )}
       </aside>
 
       {/* Main */}
@@ -210,17 +237,24 @@ export default function DashboardPage() {
                     key={c.id}
                     className="flex items-center justify-between bg-[var(--card)] border border-[var(--border)] rounded-lg px-4 py-3"
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <div
-                        className={`w-2.5 h-2.5 rounded-full ${STATUS_COLORS[c.status]}`}
+                        className={`w-2.5 h-2.5 rounded-full ${STATUS_COLORS[c.status]} flex-shrink-0`}
                       />
-                      <span className="text-sm font-medium">{c.name}</span>
+                      <div className="min-w-0">
+                        <span className="text-sm font-medium">{c.name}</span>
+                        {c.monitorUrl && (
+                          <p className="text-xs text-[var(--muted)] truncate">
+                            Monitoring: {c.monitorUrl}
+                          </p>
+                        )}
+                      </div>
                     </div>
                     <button
                       onClick={() => toggleStatus(c.id)}
-                      className="text-xs text-[var(--muted)] hover:text-[var(--text)] bg-[var(--bg)] px-3 py-1 rounded-md border border-[var(--border)]"
+                      className="text-xs text-[var(--muted)] hover:text-[var(--text)] bg-[var(--bg)] px-3 py-1 rounded-md border border-[var(--border)] flex-shrink-0"
                     >
-                      {STATUS_LABELS[c.status]} (click to cycle)
+                      {STATUS_LABELS[c.status]}
                     </button>
                   </div>
                 ))}
@@ -274,33 +308,44 @@ export default function DashboardPage() {
   );
 }
 
-function AddComponentForm({ onAdd }: { onAdd: (name: string) => void }) {
+function AddComponentForm({ onAdd }: { onAdd: (name: string, monitorUrl?: string) => void }) {
   const [name, setName] = useState("");
+  const [monitorUrl, setMonitorUrl] = useState("");
   return (
-    <div className="flex gap-2 mt-4">
+    <div className="space-y-2 mt-4">
+      <div className="flex gap-2">
+        <input
+          className="flex-1 bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm"
+          placeholder="Add component (e.g. Payment Service)"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button
+          onClick={() => {
+            if (name) {
+              onAdd(name, monitorUrl || undefined);
+              setName("");
+              setMonitorUrl("");
+            }
+          }}
+          className="bg-[var(--accent)] px-4 py-2 rounded-lg text-sm text-white"
+        >
+          Add
+        </button>
+      </div>
       <input
-        className="flex-1 bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm"
-        placeholder="Add component (e.g. Payment Service)"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
+        className="w-full bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-[var(--muted)]"
+        placeholder="Monitor URL (optional, e.g. https://api.example.com/health)"
+        value={monitorUrl}
+        onChange={(e) => setMonitorUrl(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && name) {
-            onAdd(name);
+            onAdd(name, monitorUrl || undefined);
             setName("");
+            setMonitorUrl("");
           }
         }}
       />
-      <button
-        onClick={() => {
-          if (name) {
-            onAdd(name);
-            setName("");
-          }
-        }}
-        className="bg-[var(--accent)] px-4 py-2 rounded-lg text-sm text-white"
-      >
-        Add
-      </button>
     </div>
   );
 }

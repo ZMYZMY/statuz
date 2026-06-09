@@ -6,7 +6,19 @@ export interface ServiceComponent {
   id: string;
   name: string;
   status: ComponentStatus;
+  monitorUrl?: string;
+  monitorInterval?: number;
   updatedAt: string;
+}
+
+export interface MonitoringLog {
+  id: string;
+  componentId: string;
+  statusCode: number | null;
+  success: boolean;
+  responseMs: number;
+  errorMsg: string | null;
+  checkedAt: string;
 }
 
 export interface Incident {
